@@ -21,8 +21,8 @@ class Phraseg:
         idf = defaultdict(int)
         _added = defaultdict(bool)
         chunks = self.idf_chunk
-        for pos, sentence in tqdm(enumerate(sentences), total=len(self.sentences)):
-            if chunks != 0 and (pos + 1) % chunks == 0:
+        for pos, sentence in tqdm(enumerate(sentences), total=len(sentences)):
+            if chunks and pos % chunks == 0:
                 _added = defaultdict(bool)
             part = split_sentence_to_ngram_in_part(sentence)
             for ngram in part:
@@ -36,28 +36,23 @@ class Phraseg:
         return ngrams, idf
 
     def _filter_condprob(self, sentence_array, ngrams):
-        internal_feature = defaultdict(int)
-        if len(sentence_array) == 1:
-            return {}
+        """Find repeated prefixes that can appear with different continuations.
 
-        p1 = ngrams["." + sentence_array[0]]
-        p2 = ngrams[sentence_array[0]]
-        p = p2 / p1
-        internal_feature[sentence_array[0]] = p
-
-        last_word = sentence_array[len(sentence_array) - 1]
-        for i in range(1, len(sentence_array) - 1):
-            p1 = ngrams[sentence_array[i]]
-            p2 = ngrams[sentence_array[i + 1]]
-            p = p2 / p1 if p1 is not 0 else 0
-            internal_feature[sentence_array[i]] = p
-
-        p1 = ngrams[last_word]
-        p2 = ngrams[last_word + "."]
-        p = p2 / p1 if p1 is not 0 else 0
-        internal_feature[sentence_array[len(sentence_array) - 1]] = p
-
-        result = {key: value for key, value in internal_feature.items() if 0 < value < 1 < len(key)}
+        The first prefix is a single token. The other prefixes grow by one
+        token at a time until the last one, whose continuation is a boundary.
+        A query can contain an unseen continuation of a known phrase.
+        """
+        result = {}
+        for i in range(1, len(sentence_array)):
+            word = sentence_array[i]
+            count = ngrams.get(word, 0)
+            if not count:
+                # All longer prefixes include the unseen word.
+                break
+            next_word = sentence_array[i + 1] if i + 1 < len(sentence_array) else word + "."
+            following = ngrams.get(next_word, 0)
+            if count > 1 and following < count:
+                result[word] = following / count
         return result
 
     def _filter_second_frequently(self, result_dict):
@@ -82,13 +77,8 @@ class Phraseg:
         return dinv
 
     def _all_words_match_maximum_array(self, list_arr):
-        for word in list_arr:
-            for i in range(1, len(word)):
-                for j in range(len(word) - i + 1):
-                    word_part = word[j:i + j]
-                    if word_part in list_arr:
-                        list_arr.remove(word[j:i + j])
-        return list_arr
+        return [word for word in list_arr
+                if not any(word != other and word in other for other in list_arr)]
 
     def maximum_match_same_value(self, a):
         result = []
@@ -168,7 +158,7 @@ class Phraseg:
             word = ''
             if len(i) > 1:
                 for j in i:
-                    if ngrmas[j] > max:
+                    if ngrmas.get(j, 0) > max:
                         max = ngrmas[j]
                         word = j
             else:
@@ -194,17 +184,12 @@ class Phraseg:
                 result.append(word)
         return result
 
-    def _all_words_match_maximum_array(self, list_arr):
-        for word in list_arr:
-            for i in range(1, len(word)):
-                for j in range(len(word) - i + 1):
-                    wordPart = word[j:i + j]
-                    if wordPart in list_arr:
-                        # waitinglist.append(wordPart)
-                        list_arr.remove(word[j:i + j])
-        return list_arr
-
     def extract(self, sent=None, merge_overlap=True, result_word_minlen=1, line_max_length=50):
+        """Return phrase scores using only counts from the original source.
+
+        When supplied, sent limits extraction to phrases appearing in that
+        text. Create another Phraseg instance to build counts on a new corpus.
+        """
         result_dict = defaultdict(int)
         sents = split_lines_by_punc([sent], max_len=line_max_length) if sent is not None else self.sentences
         iter = sents if sent is not None else tqdm(sents, total=len(self.sentences))
@@ -225,7 +210,9 @@ class Phraseg:
                     filter_arr = self._remove_by_overlap(rm_sup, sentence, self.ngrams)
                     gaol = self._all_words_match_maximum_array(filter_arr)
                     for i in gaol:
-                        result_dict[i] = self.ngrams[i] / self.idf[i]
+                        # Boundary markers have counts but no document frequency.
+                        if self.idf.get(i):
+                            result_dict[i] = self.ngrams[i] / self.idf[i]
                 else:
                     for key in filter_arr:
                         result_dict[key] = self.ngrams[key] / self.idf[key]

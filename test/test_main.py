@@ -11,19 +11,19 @@ from phraseg import *
 class Test(unittest.TestCase):
 
     def testFile(self):
-        phraseg = Phraseg("./smailltext")
+        phraseg = Phraseg(os.path.join(dir_path, "smailltext"))
         result = phraseg.extract()
         print(result)
         self.assertTrue(len(phraseg.ngrams) > 1)
         self.assertTrue(len(result) > 1)
 
     def testIDF(self):
-        phraseg = Phraseg("./smailltext")
+        phraseg = Phraseg(os.path.join(dir_path, "smailltext"))
         result = phraseg.extract()
         print(result)
         self.assertTrue(len(phraseg.ngrams) > 1)
         self.assertTrue(len(result) > 1)
-        phraseg = Phraseg("./smailltext")
+        phraseg = Phraseg(os.path.join(dir_path, "smailltext"))
         result = phraseg.extract()
         print(result)
         self.assertTrue(len(phraseg.ngrams) > 1)
@@ -1350,4 +1350,4 @@ Avengers assemble
 
 
 if __name__ == '__main__':
-    unittest.Test()
+    unittest.main()

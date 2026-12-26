@@ -30,27 +30,38 @@ Install:
 pip install phraseg
 ```
 
-# How to use    
+### 從短文開始
+
 ```python
 from phraseg import Phraseg
-phraseg = Phraseg('inputfile_path')
-result = phraseg.extract() ##extract result from input text
-result = phraseg.extract(sent="INPUTSENT") ##extract result from INPUTSENT
+
+text = "巷口賣雲朵茶。今天雲朵茶特價。大家都喝雲朵茶。山海杯上市，山海杯有藍色。"
+model = Phraseg(text)  # or Phraseg("input.txt") for an existing file
+scores = model.extract()
+print(sorted(scores.items(), key=lambda item: -item[1]))
+# [('雲朵茶', 3.0), ('山海杯', 2.0)]
+print(model.extract(sent="這家雲朵茶剛賣完"))  # {'雲朵茶': 3.0}
+print(model.extract(sent="竹炭包出爐了"))      # {}
 ```
 
-# Function
-### init(path)           
-Arguments                             
-- `inputfile(String)` : input file path                       
+`extract(sent=...)` 用原始語料的統計找出新句子裡已學到的詞，查詢不會改動語料。
+若要從另一篇短文發現新詞，請用 `Phraseg(new_text).extract()` 重新計數。
+結果是候選詞和分數的字典，可用上面的排序方式取得下方範例中的配對清單。
 
-### extract()  
-Arguments  
-- `merge_overlap(bool)` :  filter not likely result      
-- `sent(String)` : get phrase from sentence          
-- `result_word_minlen(int)` set return word min length              
-Returns                 
-- `result(dict)` : result dict - oov phrase with tf/idf                     
+### API
 
+- `Phraseg(source, line_max_length=50, idf_chunk=500)` reads an existing file path
+  or a text string. Punctuation splits the text. Segments with at least
+  `line_max_length` tokens are skipped. Use a larger limit for long sentences.
+- `extract()` returns a dictionary mapping phrases to the number of occurrences
+  divided by the number of sentence chunks containing each phrase. With
+  `idf_chunk=0` the corpus is a single chunk.
+- `extract(sent="...")` uses the original counts for phrases found in this
+  sentence. A query with no matching candidates returns `{}`. To discover
+  phrases in a different corpus, create a new `Phraseg` with that text.
+- `merge_overlap=True` filters overlapping candidates. Set it to `False` to
+  inspect more candidates. Phrases must contain more than
+  `result_word_minlen` tokens (default 1).
 
 ### Colab Demo  
 Usage.    
