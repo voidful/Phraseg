@@ -32,3 +32,20 @@ class QueryTest(unittest.TestCase):
         self.assertEqual(Phraseg(corpus, idf_chunk=2).idf["雲朵茶"], 1)
         self.assertEqual(Phraseg(corpus, idf_chunk=1).idf["雲朵茶"], 2)
         self.assertEqual(Phraseg(corpus, idf_chunk=0).idf["雲朵茶"], 1)
+
+    def test_phrase_at_repeated_sentence_boundaries(self):
+        model = Phraseg("漁村賣冬瓜水。大家愛冬瓜水。巷口也賣冬瓜水。")
+        for sentence in (None, "冬瓜水", "冬瓜水剛到。"):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(model.extract(sent=sentence), {"冬瓜水": 3.0})
+
+    def test_mixed_script_matches_normalized_ngram_spacing(self):
+        model = Phraseg("龘博士用AI教室，歡迎加入AI教室！龘博士來上課。我要去AI教室。")
+        self.assertEqual(model.extract(), {"AI 教室": 3.0, "龘博士": 2.0})
+        for sentence in ("去AI教室了。", "去 AI 教室了。"):
+            self.assertEqual(model.extract(sent=sentence), {"AI 教室": 3.0})
+
+    def test_truncated_window_is_not_a_sentence_end(self):
+        sequence = "甲乙丙丁戊己庚辛壬癸甲乙丙丁戊己庚辛"
+        model = Phraseg(sequence + "。" + sequence + "。")
+        self.assertNotIn(sequence[:14], model.extract(merge_overlap=False))

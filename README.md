@@ -48,6 +48,9 @@ print(model.extract(sent="竹炭包出爐了"))      # {}
 若要從另一篇短文發現新詞，請用 `Phraseg(new_text).extract()` 重新計數。
 結果是候選詞和分數的字典，可用上面的排序方式取得下方範例中的配對清單。
 
+重複出現在句尾的詞也可以成為候選。例如「漁村賣冬瓜水。大家愛冬瓜水。巷口也賣冬瓜水。」會找出「冬瓜水」。
+中英混寫時，結果鍵沿用 n-gram 的標準空格，`AI教室` 和 `AI 教室` 會計入同一個 `AI 教室`。
+
 ### API
 
 - `Phraseg(source, line_max_length=50, idf_chunk=500)` reads an existing file path

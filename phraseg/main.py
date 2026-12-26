@@ -1,7 +1,7 @@
 from collections import defaultdict
 
 from nlp2 import is_file_exist, read_files_into_lines, split_lines_by_punc, split_sentence_to_ngram_in_part, \
-    split_sentence_to_array
+    split_sentence_to_array, join_words_to_sentence
 from tqdm import tqdm
 
 
@@ -35,7 +35,7 @@ class Phraseg:
                 ngrams[ngram[-1] + "."] += 1
         return ngrams, idf
 
-    def _filter_condprob(self, sentence_array, ngrams):
+    def _filter_condprob(self, sentence_array, ngrams, *, at_end=False):
         """Find repeated prefixes that can appear with different continuations.
 
         The first prefix is a single token. The other prefixes grow by one
@@ -49,8 +49,14 @@ class Phraseg:
             if not count:
                 # All longer prefixes include the unseen word.
                 break
-            next_word = sentence_array[i + 1] if i + 1 < len(sentence_array) else word + "."
-            following = ngrams.get(next_word, 0)
+            if i + 1 < len(sentence_array):
+                following = ngrams.get(sentence_array[i + 1], 0)
+            elif at_end:
+                # A sentence boundary ends a candidate even if every occurrence
+                # is final. A truncated n-gram window is not such a boundary.
+                following = 0
+            else:
+                following = ngrams.get(word + ".", 0)
             if count > 1 and following < count:
                 result[word] = following / count
         return result
@@ -198,8 +204,13 @@ class Phraseg:
             filter_arr = []
             ngram_part = split_sentence_to_ngram_in_part(sentence)
             if len(ngram_part) > 0:
-                for part in ngram_part:
-                    filter_result = self._filter_condprob(part, self.ngrams)
+                # Match overlaps against the same token spacing used as n-gram
+                # keys, e.g. "AI 教室" even when the source contains "AI教室".
+                sentence = join_words_to_sentence([part[0] for part in ngram_part])
+                for start, part in enumerate(ngram_part):
+                    filter_result = self._filter_condprob(
+                        part, self.ngrams, at_end=start + len(part) == len(ngram_part)
+                    )
                     for key, value in filter_result.items():
                         filter_dict[key] = self.ngrams[key]
                         filter_arr.append(key)
