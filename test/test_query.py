@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr
+import io
 import unittest
 
 from phraseg import Phraseg
@@ -21,6 +23,22 @@ class QueryTest(unittest.TestCase):
         for query in ("雲朵茶", "這家雲朵茶剛賣完", "龘雲朵茶"):
             self.assertEqual(self.model.extract(query), {"雲朵茶": 3.0})
         self.assertEqual(self.model.extract("雲朵茶", result_word_minlen=3), {})
+
+    def test_queries_are_quiet_even_on_a_terminal(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+
+        with redirect_stderr(Terminal()) as err:
+            self.assertEqual(self.model.extract(""), {})
+            self.assertEqual(self.model.extract("松果糖"), {})
+            self.assertEqual(self.model.extract("雲朵茶"), {"雲朵茶": 3.0})
+        self.assertEqual(err.getvalue(), "")
+
+    def test_noninteractive_corpus_does_not_write_progress(self):
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(Phraseg("竹露茶。竹露茶。竹露茶。").extract(), {"竹露茶": 3.0})
+        self.assertEqual(err.getvalue(), "")
 
     def test_english_and_empty_corpus(self):
         model = Phraseg("I see blue clouds today. Find blue clouds here. We like blue clouds.")

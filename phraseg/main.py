@@ -16,12 +16,14 @@ class Phraseg:
         self.sentences = split_lines_by_punc(content, max_len=line_max_length)
         self.ngrams, self.idf = self._cal_ngrams_idf(self.sentences)
 
-    def _cal_ngrams_idf(self, sentences):
+    def _cal_ngrams_idf(self, sentences, *, show_progress=True):
         ngrams = defaultdict(int)
         idf = defaultdict(int)
         _added = defaultdict(bool)
         chunks = self.idf_chunk
-        for pos, sentence in tqdm(enumerate(sentences), total=len(sentences)):
+        if show_progress and sentences:
+            sentences = tqdm(sentences, disable=None)
+        for pos, sentence in enumerate(sentences):
             if chunks and pos % chunks == 0:
                 _added = defaultdict(bool)
             part = split_sentence_to_ngram_in_part(sentence)
@@ -63,7 +65,7 @@ class Phraseg:
 
     def _filter_second_frequently(self, result_dict):
         words = list(result_dict.keys())
-        ngrams, _ = self._cal_ngrams_idf(words)
+        ngrams, _ = self._cal_ngrams_idf(words, show_progress=False)
         for word in words:
             keep = False
             for i in split_sentence_to_array(word):
@@ -198,8 +200,9 @@ class Phraseg:
         """
         result_dict = defaultdict(int)
         sents = split_lines_by_punc([sent], max_len=line_max_length) if sent is not None else self.sentences
-        iter = sents if sent is not None else tqdm(sents, total=len(self.sentences))
-        for sentence in iter:
+        if sent is None and sents:
+            sents = tqdm(sents, disable=None)
+        for sentence in sents:
             filter_dict = defaultdict(int)
             filter_arr = []
             ngram_part = split_sentence_to_ngram_in_part(sentence)
@@ -227,7 +230,7 @@ class Phraseg:
                 else:
                     for key in filter_arr:
                         result_dict[key] = self.ngrams[key] / self.idf[key]
-        if merge_overlap:
+        if merge_overlap and result_dict:
             result_dict = self._filter_second_frequently(result_dict)
         result_dict = {k: v for k, v in result_dict.items() if len(split_sentence_to_array(k)) > result_word_minlen}
         return result_dict
