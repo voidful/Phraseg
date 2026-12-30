@@ -45,11 +45,34 @@ print(model.extract(sent="竹炭包出爐了"))      # {}
 ```
 
 `extract(sent=...)` 用原始語料的統計找出新句子裡已學到的詞，查詢不會改動語料。
+預設只會回傳在 `extract()` 中找到的完整候選詞。上例查詢 `"雲朵"` 或 `"雲朵\n茶"` 都會得到 `{}`。
+若想查看包含片段的原始候選詞，可試 `model.extract(sent="雲朵", merge_overlap=False)`。
+首次匹配可能需要處理一次整份語料，之後會重用候選詞表。
 若要從另一篇短文發現新詞，請用 `Phraseg(new_text).extract()` 重新計數。
 結果是候選詞和分數的字典，可用上面的排序方式取得下方範例中的配對清單。
 
 重複出現在句尾的詞也可以成為候選。例如「漁村賣冬瓜水。大家愛冬瓜水。巷口也賣冬瓜水。」會找出「冬瓜水」。
 中英混寫時，結果鍵沿用 n-gram 的標準空格，`AI教室` 和 `AI 教室` 會計入同一個 `AI 教室`。
+
+### 把詞表匯出成 JSON，再讀回來
+
+接續上例，將 `scores` 存成 UTF-8 檔案。範例會覆寫目前目錄裡同名的 `phrases.json`。
+
+```python
+import json
+
+with open("phrases.json", "w", encoding="utf-8") as out:
+    json.dump(scores, out, ensure_ascii=False, indent=2)
+
+with open("phrases.json", encoding="utf-8") as src:
+    restored = json.load(src)
+
+assert restored == scores
+print(restored["雲朵茶"])  # 3.0
+```
+
+這份 JSON 只有候選詞和分數，適合交給同事或匯入其他程式。它沒有原始語料與統計資料，無法用來重建完整模型。
+若要在另一個程式中繼續使用 `extract(sent=...)`，請保留原始語料，並使用相同的 `line_max_length` 與 `idf_chunk` 重新建立 `Phraseg`。
 
 ### API
 
@@ -62,8 +85,13 @@ print(model.extract(sent="竹炭包出爐了"))      # {}
 - `extract(sent="...")` uses the original counts for phrases found in this
   sentence. A query with no matching candidates returns `{}`. To discover
   phrases in a different corpus, create a new `Phraseg` with that text.
+  Queries respect line breaks and inherit the model's `line_max_length`.
+  Pass `extract(sent=..., line_max_length=100)` to override it for one query.
+  The first matching query builds the same vocabulary as `extract()`, so
+  call `extract()` once to warm up a service before handling requests.
 - `merge_overlap=True` filters overlapping candidates. Set it to `False` to
-  inspect more candidates. Phrases must contain more than
+  inspect more candidates, including fragments that only qualify when
+  viewed in the query's own context. Phrases must contain more than
   `result_word_minlen` tokens (default 1).
 
 ### Colab Demo  

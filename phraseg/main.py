@@ -13,6 +13,8 @@ class Phraseg:
         else:
             content = source.splitlines()
         self.idf_chunk = idf_chunk
+        self.line_max_length = line_max_length
+        self._phrases = None
         self.sentences = split_lines_by_punc(content, max_len=line_max_length)
         self.ngrams, self.idf = self._cal_ngrams_idf(self.sentences)
 
@@ -192,15 +194,50 @@ class Phraseg:
                 result.append(word)
         return result
 
-    def extract(self, sent=None, merge_overlap=True, result_word_minlen=1, line_max_length=50):
+    def extract(self, sent=None, merge_overlap=True, result_word_minlen=1, line_max_length=None):
         """Return phrase scores using only counts from the original source.
 
-        When supplied, sent limits extraction to phrases appearing in that
-        text. Create another Phraseg instance to build counts on a new corpus.
+        By default a query selects learned phrases, preserving their corpus
+        scores. Use merge_overlap=False to experiment with raw candidates.
+        The query length limit defaults to the one used to build this model.
         """
+        if sent is None:
+            sents = self.sentences
+        else:
+            limit = self.line_max_length if line_max_length is None else line_max_length
+            sents = split_lines_by_punc(sent.splitlines(), max_len=limit)
+            if not sents:
+                return {}
+
+        if not merge_overlap:
+            scores = self._extract_candidates(sents, False, show_progress=sent is None)
+        elif sent is None:
+            scores = self._learned_phrases(show_progress=True)
+        else:
+            # A query boundary is not evidence of a phrase boundary in the
+            # corpus. Match whole token sequences, never character substrings.
+            scores = {}
+            for sentence in sents:
+                for part in split_sentence_to_ngram_in_part(sentence):
+                    for word in part[1:]:
+                        if self.ngrams.get(word, 0) < 2:
+                            break
+                        learned = self._learned_phrases(show_progress=False)
+                        if word in learned:
+                            scores[word] = learned[word]
+
+        # Keep length limits and caller mutations out of the shared vocabulary.
+        return {word: score for word, score in scores.items()
+                if len(split_sentence_to_array(word)) > result_word_minlen}
+
+    def _learned_phrases(self, *, show_progress):
+        if self._phrases is None:
+            self._phrases = self._extract_candidates(self.sentences, True, show_progress=show_progress)
+        return self._phrases
+
+    def _extract_candidates(self, sents, merge_overlap, *, show_progress):
         result_dict = defaultdict(int)
-        sents = split_lines_by_punc([sent], max_len=line_max_length) if sent is not None else self.sentences
-        if sent is None and sents:
+        if show_progress and sents:
             sents = tqdm(sents, disable=None)
         for sentence in sents:
             filter_dict = defaultdict(int)
@@ -232,5 +269,4 @@ class Phraseg:
                         result_dict[key] = self.ngrams[key] / self.idf[key]
         if merge_overlap and result_dict:
             result_dict = self._filter_second_frequently(result_dict)
-        result_dict = {k: v for k, v in result_dict.items() if len(split_sentence_to_array(k)) > result_word_minlen}
         return result_dict
